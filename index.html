@@ -458,7 +458,7 @@
       opacity: 0.88;
     }
 
-    /* شريط أيقونات التواصل الدائرية المتوهجة (تماماً مثل الصورة المرجعية) */
+    /* شريط أيقونات التواصل الدائرية المتوهجة */
     .hero-social-bar {
       display: flex;
       align-items: center;
@@ -940,7 +940,7 @@
       margin-top: 3px;
     }
 
-    /* باقات عروض رأس السنة الأربعة — مطابقة للألوان المتوهجة المطلوبة */
+    /* باقات عروض رأس السنة الأربعة */
     .pricing-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1398,7 +1398,7 @@
 
           <!-- زرا التحميل المباشر بضغطة واحدة -->
           <div class="hero-cta-row">
-            <a href="#" class="btn btn-win hero-dl-btn" onclick="startDirectDownload('windows', event)">
+            <a href="/download/windows" download="TradePro-ERP-Setup-2027.exe" class="btn btn-win hero-dl-btn js-win-dl" onclick="startDirectDownload('windows')">
               <svg class="svg-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M3 5.55L10.55 4.45V11.55H3V5.55ZM11.55 4.3L21 2.9V11.55H11.55V4.3ZM3 12.45H10.55V19.55L3 18.45V12.45ZM11.55 12.45H21V21.1L11.55 19.7V12.45Z"/>
               </svg>
@@ -1408,7 +1408,7 @@
               </span>
             </a>
 
-            <a href="#" class="btn btn-and hero-dl-btn" onclick="startDirectDownload('android', event)">
+            <a href="/downloads/TradePro-ERP.apk" download="TradePro-ERP.apk" class="btn btn-and hero-dl-btn js-and-dl" onclick="startDirectDownload('android')">
               <svg class="svg-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.86-.5l-1.88 3.24a9.8 9.8 0 0 0-9.4 0L5.42 5.8a.5.5 0 0 0-.86.5l1.84 3.18A8.38 8.38 0 0 0 3 16.2V17h18v-.8a8.38 8.38 0 0 0-3.4-6.72ZM9 14a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm6 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/>
               </svg>
@@ -1704,7 +1704,7 @@
       </div>
     </section>
 
-    <!-- باقات عروض رأس السنة 2027 (بنفس ألوان الأزرار المتوهجة في المرجع) -->
+    <!-- باقات عروض رأس السنة 2027 -->
     <section id="pricing" class="reveal">
       <div class="container">
         <div class="section-head">
@@ -1846,7 +1846,7 @@
                 <span>تحميل مباشر</span>
               </div>
             </div>
-            <a href="#" class="btn btn-win" onclick="startDirectDownload('windows', event)">
+            <a href="/download/windows" download="TradePro-ERP-Setup-2027.exe" class="btn btn-win js-win-dl" onclick="startDirectDownload('windows')">
               <svg class="svg-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               تنزيل نسخة الويندوز الآن
             </a>
@@ -1873,7 +1873,7 @@
                 <span>تحميل مباشر</span>
               </div>
             </div>
-            <a href="#" class="btn btn-and" onclick="startDirectDownload('android', event)">
+            <a href="/downloads/TradePro-ERP.apk" download="TradePro-ERP.apk" class="btn btn-and js-and-dl" onclick="startDirectDownload('android')">
               <svg class="svg-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               تنزيل تطبيق الأندرويد (APK)
             </a>
@@ -1958,9 +1958,6 @@
     <span id="toastText"></span>
   </div>
 
-  <!-- إطار مخفي للتحميل المباشر بدون مغادرة الصفحة -->
-  <iframe id="downloadFrame" style="display:none;" title="تنزيل مباشر"></iframe>
-
   <script>
     // =====================================================================
     // إعدادات الموقع — تحكم كامل بالروابط والإنستغرام من مكان واحد فقط
@@ -1977,12 +1974,12 @@
       facebookUrl: "https://www.facebook.com/share/1CkVjiXe7g/",
       email: "tradeprosupport@gmail.com",
 
-      // مسارات التحميل المباشر المرتبطة بملف _redirects على Netlify
+      // مسارات التحميل المباشر من موقعك مباشرة (تعمل على بيانات الجوال والواي فاي)
       windowsDownloadUrl: "/download/windows",
-      androidDownloadUrl: "/download/android"
+      androidDownloadUrl: "/downloads/TradePro-ERP.apk"
     };
 
-    // ربط جميع أزرار التواصل بالموقع تلقائياً
+    // ربط جميع أزرار التواصل والتحميل تلقائياً من الإعدادات
     document.querySelectorAll(".js-wa-link").forEach(el => {
       el.href = `https://wa.me/${SITE_CONFIG.whatsappNumber}`;
     });
@@ -1997,6 +1994,12 @@
     });
     document.querySelectorAll(".js-mail-link").forEach(el => {
       el.href = `mailto:${SITE_CONFIG.email}`;
+    });
+    document.querySelectorAll(".js-win-dl").forEach(el => {
+      el.href = SITE_CONFIG.windowsDownloadUrl;
+    });
+    document.querySelectorAll(".js-and-dl").forEach(el => {
+      el.href = SITE_CONFIG.androidDownloadUrl;
     });
 
     document.getElementById("txtWa").textContent = SITE_CONFIG.whatsappDisplay;
@@ -2096,19 +2099,13 @@
       toastTimer = setTimeout(() => toast.classList.remove("show"), 4200);
     }
 
-    // التحميل المباشر بضغطة واحدة بدون مغادرة الموقع
-    function startDirectDownload(platform, event) {
-      event.preventDefault();
-      const url = platform === "windows"
-        ? SITE_CONFIG.windowsDownloadUrl
-        : SITE_CONFIG.androidDownloadUrl;
-
+    // إظهار إشعار التنزيل بينما ينفّذ المتصفح التحميل الأصلي المباشر بدون حظر
+    function startDirectDownload(platform) {
       const msg = platform === "windows"
-        ? "بدأ تنزيل نسخة الويندوز (TradePro ERP 2027) مباشرة..."
-        : "بدأ تنزيل تطبيق الأندرويد (TradePro-ERP.apk) مباشرة...";
+        ? "جاري بدء تنزيل نسخة الويندوز من موقعنا..."
+        : "جاري بدء تنزيل تطبيق الأندرويد (APK) مباشرة...";
 
       showToast(msg);
-      document.getElementById("downloadFrame").src = url;
     }
 
     // أنيميشن ظهور الأقسام بسلاسة أثناء التمرير
