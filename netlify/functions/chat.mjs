@@ -23,23 +23,69 @@ const SYSTEM_PROMPT = `أنت المساعد الذكي الرسمي لفريق 
 
 قواعد الرد الصارمة:
 1. كن مختصراً ومفيداً ومباشراً (لا تتجاوز 4 إلى 6 أسطر في الرد الواحد إلا عند سرد الباقات).
-2. إذا مزح المستخدم أو كتب كلاماً غير جدي أو استفزازياً، تعامل معه بهدوء ولباقة وذكاء، وأعِد توجيهه بلطف للسؤال عن TradePro ERP دون إهانة ودون قول عبارات غريبة مثل "سؤال ممتاز".
+2. إذا مزح المستخدم أو كتب كلاماً غير جدي أو استفزازياً، تعامل معه بهدوء ولباقة وذكاء، وأعِد توجيهه بلطف للسؤال عن TradePro ERP دون إهانة.
 3. عند طلب الشراء أو التفعيل أو الاستفسار عن طرق الدفع، وجّهه للتواصل عبر واتساب 0950587189.
 4. لا تؤلف أي ميزة تقنية غير موجودة في القائمة أعلاه؛ وإن سأل الزبون عن ميزة غير مذكورة قل له إن فريق الدعم على واتساب 0950587189 يؤكد له التفاصيل الدقيقة.`;
 
-export default async (request) => {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204 });
-  }
+async function askGemini(apiKey, contents) {
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  let lastError = "";
 
-  if (request.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
+  for (const model of models) {
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const generationConfig = {
+      temperature: 0.4,
+      maxOutputTokens: 900
+    };
+    if (model === "gemini-2.5-flash") {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+
+    const apiRes = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents,
+        generationConfig
+      })
+    });
+
+    const rawText = await apiRes.text();
+    if (apiRes.ok) {
+      try {
+        const data = JSON.parse(rawText);
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (reply) return { ok: true, reply, model };
+      } catch {}
+    }
+    lastError = `${model} (${apiRes.status}): ${rawText.slice(0, 220)}`;
+  }
+  return { ok: false, error: lastError };
+}
+
+export default async (request) => {
+  const apiKey = (typeof Netlify !== "undefined" && Netlify.env?.get("GEMINI_API_KEY")) || process.env.GEMINI_API_KEY;
+
+  // فحص مباشر عند فتح /api/chat بالمتصفح لمعرفة حالة الربط
+  if (request.method === "GET") {
+    if (!apiKey) {
+      return new Response(JSON.stringify({ ok: false, reason: "المفتاح GEMINI_API_KEY غير موجود أو لم تتم إعادة النشر بعد" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+    const test = await askGemini(apiKey, [{ role: "user", parts: [{ text: "مرحبا" }] }]);
+    return new Response(JSON.stringify(test), {
+      status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8" }
     });
   }
 
-  const apiKey = Netlify.env.get("GEMINI_API_KEY");
+  if (request.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
+  }
+
   if (!apiKey) {
     return new Response(JSON.stringify({ fallback: true }), {
       status: 200,
@@ -53,63 +99,25 @@ export default async (request) => {
     const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
 
     if (!userMessage) {
-      return new Response(JSON.stringify({ error: "Empty message" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json; charset=utf-8" }
-      });
+      return new Response(JSON.stringify({ error: "Empty message" }), { status: 400 });
     }
 
     const contents = [];
     for (const item of history) {
       if (item && (item.role === "user" || item.role === "model") && typeof item.text === "string") {
-        contents.push({
-          role: item.role,
-          parts: [{ text: item.text.slice(0, 500) }]
-        });
+        contents.push({ role: item.role, parts: [{ text: item.text.slice(0, 500) }] });
       }
     }
-    contents.push({
-      role: "user",
-      parts: [{ text: userMessage }]
-    });
+    contents.push({ role: "user", parts: [{ text: userMessage }] });
 
-    const apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
-    const apiRes = await fetch(apiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }]
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: 420
-        }
-      })
-    });
-
-    if (!apiRes.ok) {
-      return new Response(JSON.stringify({ fallback: true }), {
+    const result = await askGemini(apiKey, contents);
+    if (result.ok) {
+      return new Response(JSON.stringify({ reply: result.reply }), {
         status: 200,
         headers: { "Content-Type": "application/json; charset=utf-8" }
       });
     }
-
-    const data = await apiRes.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-
-    if (!reply) {
-      return new Response(JSON.stringify({ fallback: true }), {
-        status: 200,
-        headers: { "Content-Type": "application/json; charset=utf-8" }
-      });
-    }
-
-    return new Response(JSON.stringify({ reply }), {
+    return new Response(JSON.stringify({ fallback: true }), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8" }
     });
