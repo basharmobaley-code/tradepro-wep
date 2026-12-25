@@ -1995,47 +1995,48 @@
       handleChatSubmit(new Event("submit"));
     }
 
-    function localFallbackReply(rawText, isBusy) {
-      const text = rawText.toLowerCase();
-      if (/(سعر|اسعار|أسعار|بكم|قديش|تكلف|دولار|\$|عرض|عروض|باقة|باقات|خصم|رخيص)/.test(text)) return QUICK_RESPONSES.prices();
-      if (/(تحميل|تنزيل|نزل|حمل|رابط|apk|exe|تطبيق|ويندوز|اندرويد|أندرويد)/.test(text)) return QUICK_RESPONSES.download();
-      if (/(هاتف|هواتف|موبايل|جهاز|أجهزة|اجهزة|imei|ملعب|ملاعب|حجز|نسخ|نسخة)/.test(text)) return QUICK_RESPONSES.editions();
-      if (/(اوفلاين|أوفلاين|بدون نت|انترنت|مزامن|تزامن)/.test(text)) return QUICK_RESPONSES.sync();
-
-      if (isBusy) {
-        return `<p style="color:#e2e8f0;">في ضغط بسيط على المساعد الذكي بهاللحظة؛ انتظر ثواني قليلة وأعد إرسال رسالتك ورح أجاوبك فوراً.</p>`;
-      }
-      return `<p style="color:#e2e8f0;">حصل انقطاع مؤقت بالاتصال؛ أعد إرسال سؤالك بعد لحظة أو اختر من الأزرار السريعة بالأسفل.</p>`;
+    async function callChatApi(text) {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history: chatHistory })
+      });
+      if (!res.ok) return null;
+      return await res.json();
     }
 
-    async function handleChatSubmit(event) {
-      event.preventDefault();
+    function retryLastQuestion(btn, encodedQuestion) {
+      const question = decodeURIComponent(encodedQuestion);
+      const bubble = btn.closest(".chat-msg");
+      if (bubble) bubble.remove();
+      sendMessageToAI(question, false);
+    }
+
+    async function sendMessageToAI(text, shouldRenderUserBubble = true) {
       if (isSending) return;
-
-      const text = chatInput.value.trim();
-      if (!text) return;
-
-      chatInput.value = "";
       isSending = true;
       chatSendBtn.disabled = true;
-      appendUserMessage(text);
+
+      if (shouldRenderUserBubble) {
+        appendUserMessage(text);
+      }
 
       const typingEl = showTypingBubble();
 
       try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text, history: chatHistory })
-        });
-        const data = await res.json();
+        // محاولة أولى، وإذا حصل تأخير لحظي يعيد المحاولة تلقائياً مرة ثانية
+        let data = await callChatApi(text);
+        if (!data || !data.reply) {
+          await new Promise(r => setTimeout(r, 700));
+          data = await callChatApi(text);
+        }
+
         typingEl.remove();
 
         if (data && data.reply) {
           let cleanReply = data.reply;
           let orderButtonHtml = "";
 
-          // استخراج رسالة الطلب الجاهزة فقط عندما يقرر المساعد تحويل طلب مؤكد للواتساب
           const orderMatch = cleanReply.match(/\[\[ORDER:\s*([\s\S]*?)\]\]/);
           if (orderMatch) {
             const preparedOrderText = orderMatch[1].trim();
@@ -2054,16 +2055,39 @@
 
           appendBotMessage(`<p>${formatAiText(cleanReply)}</p>${orderButtonHtml}`);
         } else {
-          appendBotMessage(localFallbackReply(text, Boolean(data && data.busy)));
+          const encoded = encodeURIComponent(text);
+          const errMsg = data && data.busy
+            ? "يوجد ضغط مؤقت على المساعد الذكي حالياً، اضغط إعادة المحاولة بعد ثوانٍ قليلة:"
+            : "حدث تأخير مؤقت بالاتصال، اضغط على إعادة المحاولة للإجابة على سؤالك:";
+          appendBotMessage(`
+            <p style="color:#e2e8f0;">${errMsg}</p>
+            <div class="chat-actions-stack">
+              <button type="button" class="chat-action-btn ca-win" onclick="retryLastQuestion(this, '${encoded}')">إعادة المحاولة</button>
+            </div>
+          `);
         }
       } catch {
         typingEl.remove();
-        appendBotMessage(localFallbackReply(text, false));
+        const encoded = encodeURIComponent(text);
+        appendBotMessage(`
+          <p style="color:#e2e8f0;">تعذّر الاتصال مؤقتاً، تأكد من الإنترنت واضغط إعادة المحاولة:</p>
+          <div class="chat-actions-stack">
+            <button type="button" class="chat-action-btn ca-win" onclick="retryLastQuestion(this, '${encoded}')">إعادة المحاولة</button>
+          </div>
+        `);
       } finally {
         isSending = false;
         chatSendBtn.disabled = false;
         chatInput.focus();
       }
+    }
+
+    function handleChatSubmit(event) {
+      event.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = "";
+      sendMessageToAI(text, true);
     }
 
     const observer = new IntersectionObserver((entries) => {
