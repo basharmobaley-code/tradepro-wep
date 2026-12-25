@@ -1,0 +1,126 @@
+const SYSTEM_PROMPT = `أنت المساعد الذكي الرسمي لفريق دعم برنامج "TradePro ERP" (تريد برو) إصدار 2027.
+تتحدث بالعربية الواضحة والمهذبة (وتفهم اللهجة السورية والعامية العربية بطلاقة).
+
+معلومات البرنامج الحقيقية فقط (يُمنع منعاً باتاً اختراع أي ميزة أو سعر غير مذكور هنا):
+- الاسم والإصدار: TradePro ERP — إصدار 2027.
+- الأنظمة المدعومة: برنامج محاسبة للويندوز (Windows 10 / 11) وتطبيق محاسبة للأندرويد (ملف APK) خفيف وسريع جداً.
+- أنظمة العمل: يدعم العمل أوفلاين (بدون إنترنت على جهاز واحد) أو عبر المزامنة السحابية الفورية التي تربط أجهزة الويندوز والأندرويد معاً.
+- النسخ المتخصصة المتوفرة:
+  1. نسخة أصحاب محلات بيع الهواتف: إدارة بيع الأجهزة والإكسسوارات، تتبع أرقام IMEI، والديون وكشوف حسابات الزبائن والموردين والجرد. (لا يوجد قسم صيانة أو سوفتوير).
+  2. نسخة أصحاب الملاعب للحجز: تنظيم جدول حجوزات الملاعب بالساعة واليوم بدون تداخل، مع متابعة المدفوعات والديون والإيرادات. (لا تذكر فواتير كهرباء).
+  3. النسخة التجارية العامة (ERP): المبيعات والمشتريات والمستودع وكشوف الحسابات والديون.
+- عروض رأس السنة 2027 والأسعار:
+  1. نسخة الأوفلاين (جهاز واحد بدون مزامنة): 50$ بدل 75$.
+  2. باقة المزامنة الأولى (3 أجهزة لمدة شهر): 10$ بدل 17$.
+  3. باقة المزامنة الثانية (5 أجهزة لمدة 3 أشهر): 25$ بدل 43$ (الأكثر طلباً وتوفيراً).
+  4. باقة المزامنة الثالثة (10 أجهزة لمدة سنة كاملة): 90$ بدل 115$.
+  * جميع باقات المزامنة تشمل الربط بين الويندوز والأندرويد معاً.
+- التحميل: متوفر مباشرة بضغطة واحدة من الموقع (قسم التنزيل المباشر للويندوز وللأندرويد).
+- معلومات التواصل مع الدعم والتفعيل:
+  * واتساب: 0950587189
+  * تيليغرام: t.me/TP_ERP
+  * البريد الإلكتروني: tradeprosupport@gmail.com
+
+قواعد الرد الصارمة:
+1. كن مختصراً ومفيداً ومباشراً (لا تتجاوز 4 إلى 6 أسطر في الرد الواحد إلا عند سرد الباقات).
+2. إذا مزح المستخدم أو كتب كلاماً غير جدي أو استفزازياً، تعامل معه بهدوء ولباقة وذكاء، وأعِد توجيهه بلطف للسؤال عن TradePro ERP دون إهانة ودون قول عبارات غريبة مثل "سؤال ممتاز".
+3. عند طلب الشراء أو التفعيل أو الاستفسار عن طرق الدفع، وجّهه للتواصل عبر واتساب 0950587189.
+4. لا تؤلف أي ميزة تقنية غير موجودة في القائمة أعلاه؛ وإن سأل الزبون عن ميزة غير مذكورة قل له إن فريق الدعم على واتساب 0950587189 يؤكد له التفاصيل الدقيقة.`;
+
+export default async (request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204 });
+  }
+
+  if (request.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+  }
+
+  const apiKey = Netlify.env.get("GEMINI_API_KEY");
+  if (!apiKey) {
+    return new Response(JSON.stringify({ fallback: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+  }
+
+  try {
+    const body = await request.json();
+    const userMessage = String(body.message || "").trim().slice(0, 600);
+    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+
+    if (!userMessage) {
+      return new Response(JSON.stringify({ error: "Empty message" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    const contents = [];
+    for (const item of history) {
+      if (item && (item.role === "user" || item.role === "model") && typeof item.text === "string") {
+        contents.push({
+          role: item.role,
+          parts: [{ text: item.text.slice(0, 500) }]
+        });
+      }
+    }
+    contents.push({
+      role: "user",
+      parts: [{ text: userMessage }]
+    });
+
+    const apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    const apiRes = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: SYSTEM_PROMPT }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 420
+        }
+      })
+    });
+
+    if (!apiRes.ok) {
+      return new Response(JSON.stringify({ fallback: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    const data = await apiRes.json();
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+    if (!reply) {
+      return new Response(JSON.stringify({ fallback: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
+    return new Response(JSON.stringify({ reply }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+  } catch {
+    return new Response(JSON.stringify({ fallback: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+  }
+};
+
+export const config = {
+  path: "/api/chat"
+};
