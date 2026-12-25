@@ -6,7 +6,7 @@ const SYSTEM_PROMPT = `أنت المساعد الذكي الرسمي لفريق 
 - الأنظمة المدعومة: برنامج محاسبة للويندوز (Windows 10 / 11) وتطبيق محاسبة للأندرويد (ملف APK) خفيف وسريع جداً.
 - أنظمة العمل: يدعم العمل أوفلاين (بدون إنترنت على جهاز واحد) أو عبر المزامنة السحابية الفورية التي تربط أجهزة الويندوز والأندرويد معاً.
 - النسخ المتخصصة المتوفرة:
-  1. نسخة أصحاب محلات بيع الهواتف: إدارة بيع الأجهزة والإكسسوارات، تتبع أرقام IMEI، والديون وكشوف حسابات الزبائن والموردين والجرد. (لا يوجد قسم صيانة أو سوفتوير).
+  1. نسخة أصحاب محلات بيع الهواتف والأجهزة: إدارة بيع الأجهزة والإكسسوارات، تتبع أرقام IMEI، والديون وكشوف حسابات الزبائن والموردين والجرد. (لا يوجد قسم صيانة أو سوفتوير).
   2. نسخة أصحاب الملاعب للحجز: تنظيم جدول حجوزات الملاعب بالساعة واليوم بدون تداخل، مع متابعة المدفوعات والديون والإيرادات. (لا تذكر فواتير كهرباء).
   3. النسخة التجارية العامة (ERP): المبيعات والمشتريات والمستودع وكشوف الحسابات والديون.
 - عروض رأس السنة 2027 والأسعار:
@@ -28,18 +28,16 @@ const SYSTEM_PROMPT = `أنت المساعد الذكي الرسمي لفريق 
 4. لا تؤلف أي ميزة تقنية غير موجودة في القائمة أعلاه؛ وإن سأل الزبون عن ميزة غير مذكورة قل له إن فريق الدعم على واتساب 0950587189 يؤكد له التفاصيل الدقيقة.`;
 
 async function askGemini(apiKey, contents) {
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
-  let lastError = "";
+  const models = [
+    "gemini-3.0-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest"
+  ];
+  const errors = [];
 
   for (const model of models) {
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const generationConfig = {
-      temperature: 0.4,
-      maxOutputTokens: 900
-    };
-    if (model === "gemini-2.5-flash") {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
 
     const apiRes = await fetch(apiUrl, {
       method: "POST",
@@ -47,7 +45,10 @@ async function askGemini(apiKey, contents) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents,
-        generationConfig
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 1500
+        }
       })
     });
 
@@ -55,25 +56,34 @@ async function askGemini(apiKey, contents) {
     if (apiRes.ok) {
       try {
         const data = JSON.parse(rawText);
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const reply = parts
+          .filter((p) => !p.thought && typeof p.text === "string")
+          .map((p) => p.text)
+          .join("\n")
+          .trim();
+
         if (reply) return { ok: true, reply, model };
       } catch {}
     }
-    lastError = `${model} (${apiRes.status}): ${rawText.slice(0, 220)}`;
+    errors.push(`${model} (${apiRes.status}): ${rawText.slice(0, 180)}`);
   }
-  return { ok: false, error: lastError };
+
+  return { ok: false, errors };
 }
 
 export default async (request) => {
-  const apiKey = (typeof Netlify !== "undefined" && Netlify.env?.get("GEMINI_API_KEY")) || process.env.GEMINI_API_KEY;
+  const apiKey =
+    (typeof Netlify !== "undefined" && Netlify.env?.get("GEMINI_API_KEY")) ||
+    process.env.GEMINI_API_KEY;
 
   // فحص مباشر عند فتح /api/chat بالمتصفح لمعرفة حالة الربط
   if (request.method === "GET") {
     if (!apiKey) {
-      return new Response(JSON.stringify({ ok: false, reason: "المفتاح GEMINI_API_KEY غير موجود أو لم تتم إعادة النشر بعد" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json; charset=utf-8" }
-      });
+      return new Response(
+        JSON.stringify({ ok: false, reason: "المفتاح GEMINI_API_KEY غير موجود" }),
+        { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } }
+      );
     }
     const test = await askGemini(apiKey, [{ role: "user", parts: [{ text: "مرحبا" }] }]);
     return new Response(JSON.stringify(test), {
@@ -117,6 +127,7 @@ export default async (request) => {
         headers: { "Content-Type": "application/json; charset=utf-8" }
       });
     }
+
     return new Response(JSON.stringify({ fallback: true }), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8" }
