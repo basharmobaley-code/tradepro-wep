@@ -9,7 +9,7 @@ const SYSTEM_PROMPT = `أنت موظف الدعم الفني والمبيعات 
 - الأنظمة والمواصفات:
   * برنامج محاسبة للويندوز (Windows 10 / 11) وتطبيق محاسبة للأندرويد (ملف APK خفيف جداً بحجم قرابة 2.7 ميغابايت).
   * خفيف وسريع جداً ولا يحتاج مواصفات عالية؛ يعمل بسلاسة على أجهزة الكمبيوتر والهواتف المتوسطة والعادية.
-  * بخصوص الحد الأدنى الدقيق لإصدار الأندرويد: لم يتم تحديد رقم إصدار مقفول، لكن التطبيق خفيف ومصمم للعمل على أغلب هواتف الأندرويد الحديثة والمتوسطة، ويمكن للزبون تجربة تحميله مجاناً خلال ثوانٍ من الموقع للتأكد من توافقه مع هاتفه مباشرة.
+  * بخصوص الحد الأدنى لإصدار الأندرويد: التطبيق خفيف ومصمم للعمل على أغلب هواتف الأندرويد المتوسطة والحديثة، ويمكن للزبون تحميله مجاناً من الموقع خلال ثوانٍ للتأكد من توافقه مع هاتفه مباشرة.
 - أنظمة العمل:
   1) أوفلاين (بدون إنترنت على جهاز واحد فقط).
   2) مزامنة سحابية فورية تربط أجهزة الويندوز والأندرويد معاً.
@@ -39,48 +39,183 @@ const SYSTEM_PROMPT = `أنت موظف الدعم الفني والمبيعات 
 4. لا تكتب رقم الهاتف داخل نص الرد العادي لأن الموقع سيُظهر زر الواتساب تلقائياً عند وجود وسم [[ORDER:...]].
 5. أجب مباشرة على سؤال الزبون بدقة وباختصار (3 إلى 5 أسطر عادةً).`;
 
-async function askGemini(apiKey, contents) {
-  // البدء مباشرة بالموديل الأحدث والشغّال لتجنب أي تأخير أو انتهاء مهلة
-  const models = [
-    "gemini-3.0-flash",
-    "gemini-flash-latest",
-    "gemini-2.5-flash"
-  ];
+function getEnvValue(name) {
+  return (typeof Netlify !== "undefined" && Netlify.env?.get(name)) || process.env[name] || "";
+}
+
+function parseKeys(...envNames) {
+  const all = [];
+  for (const name of envNames) {
+    const raw = getEnvValue(name);
+    if (!raw) continue;
+    for (const part of String(raw).split(/[\n,]+/)) {
+      const cleaned = part.trim();
+      if (cleaned && !all.includes(cleaned)) all.push(cleaned);
+    }
+  }
+  return all;
+}
+
+function rotateKeys(keys) {
+  if (keys.length <= 1) return keys;
+  const start = Math.floor(Math.random() * keys.length);
+  return [...keys.slice(start), ...keys.slice(0, start)];
+}
+
+function buildOpenAIMessages(history, userMessage) {
+  const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+  for (const item of history) {
+    if (item && (item.role === "user" || item.role === "model") && typeof item.text === "string") {
+      messages.push({
+        role: item.role === "model" ? "assistant" : "user",
+        content: item.text.slice(0, 500)
+      });
+    }
+  }
+  messages.push({ role: "user", content: userMessage });
+  return messages;
+}
+
+async function askGroq(groqKeys, history, userMessage, deadline) {
+  const models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+  const messages = buildOpenAIMessages(history, userMessage);
   const errors = [];
   let sawRateLimit = false;
 
-  for (const model of models) {
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  for (const apiKey of rotateKeys(groqKeys)) {
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1200) return { ok: false, busy: sawRateLimit, errors };
 
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), Math.min(4500, remaining));
 
-      const apiRes = await fetch(apiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents,
-          safetySettings: [
-            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
-            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_ONLY_HIGH" }
-          ],
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: 1200
-          }
-        })
-      });
+        const apiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`
+          },
+          signal: controller.signal,
+          body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 700 })
+        });
 
-      clearTimeout(timeoutId);
-      const rawText = await apiRes.text();
+        clearTimeout(timeoutId);
+        const rawText = await apiRes.text();
 
-      if (apiRes.status === 429) sawRateLimit = true;
+        if (apiRes.status === 429) sawRateLimit = true;
+        if (apiRes.ok) {
+          const data = JSON.parse(rawText);
+          const reply = data?.choices?.[0]?.message?.content?.trim();
+          if (reply) return { ok: true, provider: "groq", model, reply };
+        } else {
+          errors.push(`groq/${model} (${apiRes.status}): ${rawText.slice(0, 100)}`);
+          if (apiRes.status === 401) break;
+        }
+      } catch (err) {
+        errors.push(`groq/${model} (net): ${String(err?.message || err)}`);
+      }
+    }
+  }
+  return { ok: false, busy: sawRateLimit, errors };
+}
 
-      if (apiRes.ok) {
-        try {
+async function askOpenRouter(orKeys, history, userMessage, deadline) {
+  const models = ["openrouter/free", "meta-llama/llama-3.3-70b-instruct:free"];
+  const messages = buildOpenAIMessages(history, userMessage);
+  const errors = [];
+  let sawRateLimit = false;
+
+  for (const apiKey of rotateKeys(orKeys)) {
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1200) return { ok: false, busy: sawRateLimit, errors };
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), Math.min(5000, remaining));
+
+        const apiRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+            "HTTP-Referer": "https://tradeproerp.com",
+            "X-Title": "TradePro ERP 2027 Support"
+          },
+          signal: controller.signal,
+          body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 700 })
+        });
+
+        clearTimeout(timeoutId);
+        const rawText = await apiRes.text();
+
+        if (apiRes.status === 429) sawRateLimit = true;
+        if (apiRes.ok) {
+          const data = JSON.parse(rawText);
+          const reply = data?.choices?.[0]?.message?.content?.trim();
+          if (reply) return { ok: true, provider: "openrouter", model, reply };
+        } else {
+          errors.push(`openrouter/${model} (${apiRes.status}): ${rawText.slice(0, 100)}`);
+          if (apiRes.status === 401 || apiRes.status === 402) break;
+        }
+      } catch (err) {
+        errors.push(`openrouter/${model} (net): ${String(err?.message || err)}`);
+      }
+    }
+  }
+  return { ok: false, busy: sawRateLimit, errors };
+}
+
+async function askGemini(geminiKeys, history, userMessage, deadline) {
+  const models = ["gemini-2.5-flash", "gemini-3.0-flash"];
+  const contents = [];
+  for (const item of history) {
+    if (item && (item.role === "user" || item.role === "model") && typeof item.text === "string") {
+      contents.push({ role: item.role, parts: [{ text: item.text.slice(0, 500) }] });
+    }
+  }
+  contents.push({ role: "user", parts: [{ text: userMessage }] });
+
+  const errors = [];
+  let sawRateLimit = false;
+
+  for (const apiKey of rotateKeys(geminiKeys)) {
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1200) return { ok: false, busy: sawRateLimit, errors };
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), Math.min(5500, remaining));
+
+        const generationConfig = { temperature: 0.4, maxOutputTokens: 1000 };
+        if (model === "gemini-2.5-flash") {
+          generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const apiRes = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            contents,
+            safetySettings: [
+              { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
+              { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_ONLY_HIGH" }
+            ],
+            generationConfig
+          })
+        });
+
+        clearTimeout(timeoutId);
+        const rawText = await apiRes.text();
+
+        if (apiRes.status === 429) sawRateLimit = true;
+        if (apiRes.ok) {
           const data = JSON.parse(rawText);
           const parts = data?.candidates?.[0]?.content?.parts || [];
           const reply = parts
@@ -88,33 +223,65 @@ async function askGemini(apiKey, contents) {
             .map((p) => p.text)
             .join("\n")
             .trim();
-
-          if (reply) return { ok: true, reply, model };
-        } catch {}
+          if (reply) return { ok: true, provider: "gemini", model, reply };
+        } else {
+          errors.push(`gemini/${model} (${apiRes.status}): ${rawText.slice(0, 100)}`);
+          if (apiRes.status === 400 || apiRes.status === 403) break;
+        }
+      } catch (err) {
+        errors.push(`gemini/${model} (net): ${String(err?.message || err)}`);
       }
-
-      errors.push(`${model} (${apiRes.status}): ${rawText.slice(0, 140)}`);
-    } catch (err) {
-      errors.push(`${model} (timeout/net): ${String(err?.message || err)}`);
     }
   }
-
   return { ok: false, busy: sawRateLimit, errors };
 }
 
-export default async (request) => {
-  const apiKey =
-    (typeof Netlify !== "undefined" && Netlify.env?.get("GEMINI_API_KEY")) ||
-    process.env.GEMINI_API_KEY;
+async function generateReply(history, userMessage) {
+  const groqKeys = parseKeys("GROQ_API_KEY", "GROQ_API_KEYS");
+  const orKeys = parseKeys("OPENROUTER_API_KEY", "OPENROUTER_API_KEYS");
+  const geminiKeys = parseKeys("GEMINI_API_KEY", "GEMINI_API_KEYS");
 
+  const keysSummary = {
+    groqKeysCount: groqKeys.length,
+    openrouterKeysCount: orKeys.length,
+    geminiKeysCount: geminiKeys.length
+  };
+
+  if (groqKeys.length === 0 && orKeys.length === 0 && geminiKeys.length === 0) {
+    return { ok: false, busy: false, ...keysSummary, errors: ["لا يوجد أي مفتاح مضاف في Netlify"] };
+  }
+
+  const deadline = Date.now() + 8800;
+  const allErrors = [];
+  let sawBusy = false;
+
+  if (groqKeys.length > 0) {
+    const res = await askGroq(groqKeys, history, userMessage, deadline);
+    if (res.ok) return { ...res, ...keysSummary };
+    if (res.busy) sawBusy = true;
+    allErrors.push(...res.errors);
+  }
+
+  if (orKeys.length > 0) {
+    const res = await askOpenRouter(orKeys, history, userMessage, deadline);
+    if (res.ok) return { ...res, ...keysSummary };
+    if (res.busy) sawBusy = true;
+    allErrors.push(...res.errors);
+  }
+
+  if (geminiKeys.length > 0) {
+    const res = await askGemini(geminiKeys, history, userMessage, deadline);
+    if (res.ok) return { ...res, ...keysSummary };
+    if (res.busy) sawBusy = true;
+    allErrors.push(...res.errors);
+  }
+
+  return { ok: false, busy: sawBusy, ...keysSummary, errors: allErrors };
+}
+
+export default async (request) => {
   if (request.method === "GET") {
-    if (!apiKey) {
-      return new Response(
-        JSON.stringify({ ok: false, reason: "المفتاح GEMINI_API_KEY غير موجود" }),
-        { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } }
-      );
-    }
-    const test = await askGemini(apiKey, [{ role: "user", parts: [{ text: "مرحبا" }] }]);
+    const test = await generateReply([], "مرحبا");
     return new Response(JSON.stringify(test), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8" }
@@ -123,13 +290,6 @@ export default async (request) => {
 
   if (request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
-  }
-
-  if (!apiKey) {
-    return new Response(JSON.stringify({ ok: false, busy: false }), {
-      status: 200,
-      headers: { "Content-Type": "application/json; charset=utf-8" }
-    });
   }
 
   try {
@@ -141,15 +301,7 @@ export default async (request) => {
       return new Response(JSON.stringify({ error: "Empty message" }), { status: 400 });
     }
 
-    const contents = [];
-    for (const item of history) {
-      if (item && (item.role === "user" || item.role === "model") && typeof item.text === "string") {
-        contents.push({ role: item.role, parts: [{ text: item.text.slice(0, 500) }] });
-      }
-    }
-    contents.push({ role: "user", parts: [{ text: userMessage }] });
-
-    const result = await askGemini(apiKey, contents);
+    const result = await generateReply(history, userMessage);
     if (result.ok) {
       return new Response(JSON.stringify({ ok: true, reply: result.reply }), {
         status: 200,
