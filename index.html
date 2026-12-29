@@ -2104,8 +2104,8 @@
 
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
-  <!-- ============================================================
-     مؤثرات افتتاح رأس السنة 2027 (ألعاب نارية + شاشة احتفالية)
+<!-- ============================================================
+     مؤثرات افتتاح رأس السنة 2027 (ألعاب نارية + صوت + شاشة احتفالية)
      ============================================================ -->
 <style>
   #ny2027Canvas {
@@ -2118,7 +2118,6 @@
     display: none;
   }
 
-  /* شاشة الاحتفال التي تظهر لحظة دخول عام 2027 */
   .ny2027-modal {
     position: fixed;
     inset: 0;
@@ -2140,7 +2139,7 @@
     background: linear-gradient(165deg, rgba(13, 22, 48, 0.98), rgba(6, 10, 24, 0.98));
     border: 1.5px solid rgba(56, 189, 248, 0.45);
     border-radius: 28px;
-    padding: 34px 24px 28px;
+    padding: 32px 24px 26px;
     text-align: center;
     box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8), 0 0 55px rgba(16, 185, 129, 0.2);
     animation: nyPop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
@@ -2170,10 +2169,45 @@
   .ny2027-card p {
     color: #cbd5e1;
     font-size: 0.96rem;
-    margin-bottom: 22px;
+    margin-bottom: 18px;
   }
 
-  /* شاشة الإقفال الاختيارية قبل رأس السنة */
+  .ny2027-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ny2027-sound-btn {
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: rgba(56, 189, 248, 0.12);
+    color: #e0f2fe;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .ny2027-sound-btn:hover {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+  }
+
+  .ny2027-sound-btn.active {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.5);
+    color: #a7f3d0;
+  }
+
   .ny2027-lock {
     position: fixed;
     inset: 0;
@@ -2238,16 +2272,20 @@
     <div class="ny2027-year">2027</div>
     <h2>كل عام وأنتم بخير — انطلق TradePro ERP 2027!</h2>
     <p>نتمنى لكم عاماً مليئاً بالنجاح والبركة. عروض رأس السنة 2027 والتحميل المباشر للويندوز والأندرويد متاحة الآن بالكامل.</p>
-    <button type="button" class="btn btn-emerald" style="width:100%;" onclick="closeNy2027Celebration()">
-      ادخل إلى الموقع واستفد من العروض
-    </button>
+    <div class="ny2027-actions">
+      <button type="button" id="ny2027SoundBtn" class="ny2027-sound-btn" onclick="toggleNy2027Sound(event)">
+        <span>🔊 تشغيل صوت الألعاب النارية</span>
+      </button>
+      <button type="button" class="btn btn-emerald" style="width:100%;" onclick="closeNy2027Celebration()">
+        ادخل إلى الموقع واستفد من العروض
+      </button>
+    </div>
   </div>
 </div>
 
 <script>
   (function () {
-    // غيّر القيمة تحت إلى true فقط إذا أردت قفل الموقع بالكامل حتى لحظة رأس السنة
-    // يُنصح بتركها false حتى تبقى أرشفة جوجل والتحميل شغّالين خلال هذين اليومين
+    // اتركها false لبقاء الأرشفة والتحميل شغّالين، أو غيّرها إلى true لقفل الموقع حتى رأس السنة
     const LOCK_UNTIL_NEW_YEAR = false;
 
     const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
@@ -2257,12 +2295,115 @@
     const canvas = document.getElementById("ny2027Canvas");
     const ctx = canvas.getContext("2d");
     const modal = document.getElementById("ny2027Modal");
+    const soundBtn = document.getElementById("ny2027SoundBtn");
 
     let celebrationStarted = false;
     let lockScreenEl = null;
     let particles = [];
     let animFrame = null;
     let burstTimer = null;
+    let showEndTimer = null;
+
+    // محرك صوت الألعاب النارية الخفيف (Web Audio API بدون ملفات خارجية)
+    const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+    let noiseBuffer = null;
+    let soundEnabled = true;
+
+    function ensureAudioContext() {
+      if (!AudioCtxClass) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioCtxClass();
+        const sampleRate = audioCtx.sampleRate;
+        const length = sampleRate * 1.2;
+        noiseBuffer = audioCtx.createBuffer(1, length, sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+      }
+      return audioCtx;
+    }
+
+    function updateSoundButtonUI() {
+      if (!soundBtn) return;
+      const isPlaying = soundEnabled && audioCtx && audioCtx.state === "running";
+      if (isPlaying) {
+        soundBtn.classList.add("active");
+        soundBtn.innerHTML = "<span>🔊 الصوت شغّال — اضغط للكتم</span>";
+      } else if (!soundEnabled) {
+        soundBtn.classList.remove("active");
+        soundBtn.innerHTML = "<span>🔇 الصوت مكتوم — اضغط للتشغيل</span>";
+      } else {
+        soundBtn.classList.remove("active");
+        soundBtn.innerHTML = "<span>🔊 اضغط لتشغيل صوت الألعاب النارية</span>";
+      }
+    }
+
+    // توليد صوت انفجار ناعم + فرقعة شرارات خفيفة
+    function playFireworkSound() {
+      if (!soundEnabled) return;
+      const ac = ensureAudioContext();
+      if (!ac || ac.state !== "running" || !noiseBuffer) return;
+
+      const now = ac.currentTime;
+
+      // 1) صوت الانفجار الدافئ (Boom خفيف)
+      const boomNoise = ac.createBufferSource();
+      boomNoise.buffer = noiseBuffer;
+      const lowFilter = ac.createBiquadFilter();
+      lowFilter.type = "lowpass";
+      lowFilter.frequency.setValueAtTime(520, now);
+      lowFilter.frequency.exponentialRampToValueAtTime(75, now + 0.45);
+
+      const boomGain = ac.createGain();
+      boomGain.gain.setValueAtTime(0.001, now);
+      boomGain.gain.linearRampToValueAtTime(0.28, now + 0.015);
+      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+      boomNoise.connect(lowFilter);
+      lowFilter.connect(boomGain);
+      boomGain.connect(ac.destination);
+      boomNoise.start(now);
+      boomNoise.stop(now + 0.52);
+
+      // نبضة عميقة لطيفة
+      const osc = ac.createOscillator();
+      const oscGain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(125, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+      oscGain.gain.setValueAtTime(0.22, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(oscGain);
+      oscGain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.32);
+
+      // 2) فرقعة الشرارات المتناثرة (Crackles)
+      const crackleCount = 5 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < crackleCount; i++) {
+        const delay = 0.12 + Math.random() * 0.48;
+        const t = now + delay;
+        const pop = ac.createBufferSource();
+        pop.buffer = noiseBuffer;
+
+        const hp = ac.createBiquadFilter();
+        hp.type = "bandpass";
+        hp.frequency.setValueAtTime(2200 + Math.random() * 2400, t);
+        hp.Q.setValueAtTime(2.5, t);
+
+        const pGain = ac.createGain();
+        pGain.gain.setValueAtTime(0.001, t);
+        pGain.gain.linearRampToValueAtTime(0.075, t + 0.004);
+        pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+
+        pop.connect(hp);
+        hp.connect(pGain);
+        pGain.connect(ac.destination);
+        pop.start(t, Math.random() * 0.5, 0.06);
+      }
+    }
 
     function resizeCanvas() {
       canvas.width = window.innerWidth;
@@ -2270,8 +2411,7 @@
     }
     window.addEventListener("resize", resizeCanvas);
 
-    // إطلاق انفجار ألعاب نارية بألوان الشعار والذهبي
-    function spawnFirework(x, y) {
+    function spawnFirework(x, y, withSound = true) {
       const colors = ["#38bdf8", "#3b82f6", "#10b981", "#fbbf24", "#fde68a", "#ffffff"];
       const count = 48;
       for (let i = 0; i < count; i++) {
@@ -2288,6 +2428,7 @@
           color: colors[Math.floor(Math.random() * colors.length)]
         });
       }
+      if (withSound) playFireworkSound();
     }
 
     function animateFireworks() {
@@ -2296,7 +2437,7 @@
         const p = particles[i];
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.065; // جاذبية ناعمة
+        p.vy += 0.065;
         p.vx *= 0.985;
         p.alpha -= p.decay;
 
@@ -2315,6 +2456,7 @@
       if (particles.length > 0 || burstTimer) {
         animFrame = requestAnimationFrame(animateFireworks);
       } else {
+        animFrame = null;
         canvas.style.display = "none";
       }
     }
@@ -2322,35 +2464,70 @@
     function startFireworksShow(durationMs) {
       resizeCanvas();
       canvas.style.display = "block";
-      spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.32);
-      spawnFirework(window.innerWidth * 0.25, window.innerHeight * 0.42);
-      spawnFirework(window.innerWidth * 0.75, window.innerHeight * 0.38);
+
+      if (burstTimer) clearInterval(burstTimer);
+      if (showEndTimer) clearTimeout(showEndTimer);
+
+      spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.30, true);
+      setTimeout(() => spawnFirework(window.innerWidth * 0.25, window.innerHeight * 0.40, true), 260);
+      setTimeout(() => spawnFirework(window.innerWidth * 0.75, window.innerHeight * 0.36, true), 520);
 
       burstTimer = setInterval(() => {
         const rx = window.innerWidth * (0.15 + Math.random() * 0.7);
         const ry = window.innerHeight * (0.15 + Math.random() * 0.45);
-        spawnFirework(rx, ry);
-      }, 650);
+        spawnFirework(rx, ry, true);
+      }, 780);
 
       if (!animFrame) animateFireworks();
 
-      setTimeout(() => {
+      showEndTimer = setTimeout(() => {
         clearInterval(burstTimer);
         burstTimer = null;
       }, durationMs);
     }
 
+    // فك قفل الصوت تلقائياً مع أول لمسة للزائر إذا كان المتصفح قد منعه في البداية
+    function autoUnlockAudio() {
+      if (!soundEnabled || !modal.classList.contains("show")) return;
+      const ac = ensureAudioContext();
+      if (ac && ac.state === "suspended") {
+        ac.resume().then(() => {
+          updateSoundButtonUI();
+          spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.28, true);
+        }).catch(() => {});
+      }
+    }
+
+    window.toggleNy2027Sound = function (event) {
+      if (event) event.stopPropagation();
+      const ac = ensureAudioContext();
+      if (!ac) return;
+
+      if (ac.state === "suspended") {
+        soundEnabled = true;
+        ac.resume().then(() => {
+          updateSoundButtonUI();
+          startFireworksShow(8000);
+        }).catch(() => {});
+        return;
+      }
+
+      soundEnabled = !soundEnabled;
+      updateSoundButtonUI();
+      if (soundEnabled) {
+        startFireworksShow(7000);
+      }
+    };
+
     function launchCelebration() {
       if (celebrationStarted) return;
       celebrationStarted = true;
 
-      // تحديث الشريط العلوي بعبارة احتفالية
       const box = document.getElementById("countdownBox");
       if (box) {
         box.innerHTML = `<span class="cd-unit" style="direction:rtl; padding:3px 14px; border-color:#10b981; color:#6ee7b7;">انطلق عام 2027 رسمياً!</span>`;
       }
 
-      // فتح الستارة إذا كان الموقع مقفولاً
       if (lockScreenEl) {
         lockScreenEl.classList.add("unlocking");
         document.body.style.overflow = "";
@@ -2360,20 +2537,34 @@
         }, 850);
       }
 
-      // عرض الألعاب النارية وبطاقة التهنئة (مرة واحدة بالجلسة إلا بوضع التجربة)
       const alreadyShown = sessionStorage.getItem("tp_ny2027_shown") === "1";
       if (IS_TEST_MODE || !alreadyShown) {
         if (!IS_TEST_MODE) sessionStorage.setItem("tp_ny2027_shown", "1");
         modal.classList.add("show");
-        startFireworksShow(10000);
+
+        const ac = ensureAudioContext();
+        if (ac && ac.state === "suspended") {
+          ac.resume().then(updateSoundButtonUI).catch(updateSoundButtonUI);
+        }
+        updateSoundButtonUI();
+        startFireworksShow(11000);
+        document.addEventListener("pointerdown", autoUnlockAudio, { once: true });
       }
     }
 
     window.closeNy2027Celebration = function () {
       modal.classList.remove("show");
+      if (burstTimer) {
+        clearInterval(burstTimer);
+        burstTimer = null;
+      }
+      if (showEndTimer) {
+        clearTimeout(showEndTimer);
+        showEndTimer = null;
+      }
+      soundEnabled = false;
     };
 
-    // بناء شاشة الإقفال الاختيارية قبل رأس السنة
     function mountLockScreen() {
       document.body.style.overflow = "hidden";
       lockScreenEl = document.createElement("div");
