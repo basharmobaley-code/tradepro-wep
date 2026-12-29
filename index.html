@@ -2104,5 +2104,323 @@
 
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
+  <!-- ============================================================
+     مؤثرات افتتاح رأس السنة 2027 (ألعاب نارية + شاشة احتفالية)
+     ============================================================ -->
+<style>
+  #ny2027Canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 99998;
+    display: none;
+  }
+
+  /* شاشة الاحتفال التي تظهر لحظة دخول عام 2027 */
+  .ny2027-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(4, 7, 18, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: nyFadeIn 0.45s ease;
+  }
+
+  .ny2027-modal.show { display: flex; }
+
+  .ny2027-card {
+    width: min(480px, 100%);
+    background: linear-gradient(165deg, rgba(13, 22, 48, 0.98), rgba(6, 10, 24, 0.98));
+    border: 1.5px solid rgba(56, 189, 248, 0.45);
+    border-radius: 28px;
+    padding: 34px 24px 28px;
+    text-align: center;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8), 0 0 55px rgba(16, 185, 129, 0.2);
+    animation: nyPop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  }
+
+  .ny2027-year {
+    font-size: clamp(3.2rem, 11vw, 4.6rem);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 3px;
+    margin: 12px 0 8px;
+    background: linear-gradient(90deg, #fde68a, #38bdf8, #10b981, #fde68a);
+    background-size: 220% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 3.5s linear infinite;
+  }
+
+  .ny2027-card h2 {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: #fff;
+    margin-bottom: 10px;
+  }
+
+  .ny2027-card p {
+    color: #cbd5e1;
+    font-size: 0.96rem;
+    margin-bottom: 22px;
+  }
+
+  /* شاشة الإقفال الاختيارية قبل رأس السنة */
+  .ny2027-lock {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    background: radial-gradient(circle at 50% 25%, #0f1f44 0%, #040712 75%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    transition: opacity 0.8s ease, transform 0.8s ease;
+  }
+
+  .ny2027-lock.unlocking {
+    opacity: 0;
+    transform: scale(1.06);
+    pointer-events: none;
+  }
+
+  .ny-lock-timer {
+    display: flex;
+    gap: 10px;
+    direction: ltr;
+    margin: 24px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .ny-lock-box {
+    min-width: 72px;
+    padding: 12px 10px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .ny-lock-box strong {
+    display: block;
+    font-size: 1.85rem;
+    font-weight: 900;
+    color: #fde68a;
+    line-height: 1.1;
+  }
+
+  .ny-lock-box span {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-weight: 700;
+  }
+
+  @keyframes nyFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes nyPop { from { opacity: 0; transform: scale(0.86) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+</style>
+
+<canvas id="ny2027Canvas" aria-hidden="true"></canvas>
+
+<div id="ny2027Modal" class="ny2027-modal" role="dialog" aria-modal="true">
+  <div class="ny2027-card">
+    <span class="banner-pill" style="font-size:0.85rem; padding:5px 16px;">الافتتاح الرسمي</span>
+    <div class="ny2027-year">2027</div>
+    <h2>كل عام وأنتم بخير — انطلق TradePro ERP 2027!</h2>
+    <p>نتمنى لكم عاماً مليئاً بالنجاح والبركة. عروض رأس السنة 2027 والتحميل المباشر للويندوز والأندرويد متاحة الآن بالكامل.</p>
+    <button type="button" class="btn btn-emerald" style="width:100%;" onclick="closeNy2027Celebration()">
+      ادخل إلى الموقع واستفد من العروض
+    </button>
+  </div>
+</div>
+
+<script>
+  (function () {
+    // غيّر القيمة تحت إلى true فقط إذا أردت قفل الموقع بالكامل حتى لحظة رأس السنة
+    // يُنصح بتركها false حتى تبقى أرشفة جوجل والتحميل شغّالين خلال هذين اليومين
+    const LOCK_UNTIL_NEW_YEAR = false;
+
+    const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
+    const END_CELEBRATION_TIME = new Date("2027-01-08T00:00:00").getTime();
+    const IS_TEST_MODE = new URLSearchParams(window.location.search).get("test2027") === "1";
+
+    const canvas = document.getElementById("ny2027Canvas");
+    const ctx = canvas.getContext("2d");
+    const modal = document.getElementById("ny2027Modal");
+
+    let celebrationStarted = false;
+    let lockScreenEl = null;
+    let particles = [];
+    let animFrame = null;
+    let burstTimer = null;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    // إطلاق انفجار ألعاب نارية بألوان الشعار والذهبي
+    function spawnFirework(x, y) {
+      const colors = ["#38bdf8", "#3b82f6", "#10b981", "#fbbf24", "#fde68a", "#ffffff"];
+      const count = 48;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const speed = 2.2 + Math.random() * 5.2;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.012 + Math.random() * 0.014,
+          size: 2.2 + Math.random() * 2.6,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    function animateFireworks() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.065; // جاذبية ناعمة
+        p.vx *= 0.985;
+        p.alpha -= p.decay;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      if (particles.length > 0 || burstTimer) {
+        animFrame = requestAnimationFrame(animateFireworks);
+      } else {
+        canvas.style.display = "none";
+      }
+    }
+
+    function startFireworksShow(durationMs) {
+      resizeCanvas();
+      canvas.style.display = "block";
+      spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.32);
+      spawnFirework(window.innerWidth * 0.25, window.innerHeight * 0.42);
+      spawnFirework(window.innerWidth * 0.75, window.innerHeight * 0.38);
+
+      burstTimer = setInterval(() => {
+        const rx = window.innerWidth * (0.15 + Math.random() * 0.7);
+        const ry = window.innerHeight * (0.15 + Math.random() * 0.45);
+        spawnFirework(rx, ry);
+      }, 650);
+
+      if (!animFrame) animateFireworks();
+
+      setTimeout(() => {
+        clearInterval(burstTimer);
+        burstTimer = null;
+      }, durationMs);
+    }
+
+    function launchCelebration() {
+      if (celebrationStarted) return;
+      celebrationStarted = true;
+
+      // تحديث الشريط العلوي بعبارة احتفالية
+      const box = document.getElementById("countdownBox");
+      if (box) {
+        box.innerHTML = `<span class="cd-unit" style="direction:rtl; padding:3px 14px; border-color:#10b981; color:#6ee7b7;">انطلق عام 2027 رسمياً!</span>`;
+      }
+
+      // فتح الستارة إذا كان الموقع مقفولاً
+      if (lockScreenEl) {
+        lockScreenEl.classList.add("unlocking");
+        document.body.style.overflow = "";
+        setTimeout(() => {
+          if (lockScreenEl) lockScreenEl.remove();
+          lockScreenEl = null;
+        }, 850);
+      }
+
+      // عرض الألعاب النارية وبطاقة التهنئة (مرة واحدة بالجلسة إلا بوضع التجربة)
+      const alreadyShown = sessionStorage.getItem("tp_ny2027_shown") === "1";
+      if (IS_TEST_MODE || !alreadyShown) {
+        if (!IS_TEST_MODE) sessionStorage.setItem("tp_ny2027_shown", "1");
+        modal.classList.add("show");
+        startFireworksShow(10000);
+      }
+    }
+
+    window.closeNy2027Celebration = function () {
+      modal.classList.remove("show");
+    };
+
+    // بناء شاشة الإقفال الاختيارية قبل رأس السنة
+    function mountLockScreen() {
+      document.body.style.overflow = "hidden";
+      lockScreenEl = document.createElement("div");
+      lockScreenEl.className = "ny2027-lock";
+      lockScreenEl.innerHTML = `
+        <span class="banner-pill" style="margin-bottom:16px; font-size:0.86rem; padding:5px 16px;">الافتتاح الرسمي على رأس السنة</span>
+        <div class="tp-wordmark" dir="ltr" style="font-size:2.1rem; margin-bottom:6px;">
+          <span class="tp-white">Trade</span><span class="tp-blue">Pro</span><span class="tp-green">ERP</span>
+        </div>
+        <div class="ny2027-year">2027</div>
+        <p style="color:#cbd5e1; max-width:440px; font-size:1rem;">استعد للانطلاقة الجديدة — سيفتح الموقع تلقائياً مع عروض رأس السنة فور انتهاء العدّ التنازلي:</p>
+        <div class="ny-lock-timer" id="nyLockTimer"></div>
+      `;
+      document.body.appendChild(lockScreenEl);
+    }
+
+    function tick() {
+      const now = Date.now();
+      const diff = TARGET_TIME - now;
+
+      if (IS_TEST_MODE || (diff <= 0 && now < END_CELEBRATION_TIME)) {
+        launchCelebration();
+        return;
+      }
+
+      if (LOCK_UNTIL_NEW_YEAR && diff > 0) {
+        if (!lockScreenEl) mountLockScreen();
+        const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const m = Math.floor((diff / (1000 * 60)) % 60);
+        const s = Math.floor((diff / 1000) % 60);
+        const pad = n => String(n).padStart(2, "0");
+        const timerBox = document.getElementById("nyLockTimer");
+        if (timerBox) {
+          timerBox.innerHTML = `
+            <div class="ny-lock-box"><strong>${pad(d)}</strong><span>يوم</span></div>
+            <div class="ny-lock-box"><strong>${pad(h)}</strong><span>ساعة</span></div>
+            <div class="ny-lock-box"><strong>${pad(m)}</strong><span>دقيقة</span></div>
+            <div class="ny-lock-box"><strong>${pad(s)}</strong><span>ثانية</span></div>
+          `;
+        }
+      }
+    }
+
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>
 </body>
 </html>
