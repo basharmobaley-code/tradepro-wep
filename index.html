@@ -2105,7 +2105,7 @@
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
 <!-- ============================================================
-     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + بلورات ثلج حتى 1/2/2027)
+     مؤثرات افتتاح رأس السنة 2027 (مفرقعات بجانب التهنئة + بلورات ثلج حتى 1/2/2027)
      ============================================================ -->
 <style>
   #ny2027SnowCanvas {
@@ -2115,16 +2115,6 @@
     height: 100%;
     pointer-events: none;
     z-index: 99995;
-    display: none;
-  }
-
-  #ny2027Canvas {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 99998;
     display: none;
   }
 
@@ -2139,12 +2129,25 @@
     align-items: center;
     justify-content: center;
     padding: 20px;
+    overflow: hidden;
     animation: nyFadeIn 0.45s ease;
   }
 
   .ny2027-modal.show { display: flex; }
 
+  #ny2027Canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+    display: none;
+  }
+
   .ny2027-card {
+    position: relative;
+    z-index: 2;
     width: min(480px, 100%);
     background: linear-gradient(165deg, rgba(13, 22, 48, 0.98), rgba(6, 10, 24, 0.98));
     border: 1.5px solid rgba(56, 189, 248, 0.45);
@@ -2239,13 +2242,13 @@
 </style>
 
 <canvas id="ny2027SnowCanvas" aria-hidden="true"></canvas>
-<canvas id="ny2027Canvas" aria-hidden="true"></canvas>
 
 <div id="ny2027Modal" class="ny2027-modal" role="dialog" aria-modal="true">
+  <canvas id="ny2027Canvas" aria-hidden="true"></canvas>
   <div class="ny2027-card">
     <span class="banner-pill" style="font-size:0.85rem; padding:5px 16px;">الافتتاح الرسمي</span>
     <div class="ny2027-year">2027</div>
-    <h2>كل عام وأنتم بخير — انطلق TradePro ERP 2027!</h2>
+    <h2>كل عام وأنتم بخير — انطلق <span dir="ltr" style="display:inline-block;">TradePro ERP 2027</span>!</h2>
     <p>نتمنى لكم عاماً مليئاً بالنجاح والبركة. عروض رأس السنة 2027 والتحميل المباشر للويندوز والأندرويد متاحة الآن بالكامل.</p>
     <button type="button" class="btn btn-emerald" style="width:100%;" onclick="closeNy2027Celebration()">
       ادخل إلى الموقع واستفد من العروض
@@ -2270,15 +2273,16 @@
     const snowCanvas = document.getElementById("ny2027SnowCanvas");
     const snowCtx = snowCanvas.getContext("2d");
     const modal = document.getElementById("ny2027Modal");
+    const modalCard = modal.querySelector(".ny2027-card");
 
     let celebrationStarted = false;
+    let modalOpen = false;
     let snowStarted = false;
     let lockScreenEl = null;
 
     let particles = [];
     let fwAnimFrame = null;
     let burstTimer = null;
-    let showEndTimer = null;
 
     let flakes = [];
     let snowAnimFrame = null;
@@ -2294,7 +2298,7 @@
     }
     window.addEventListener("resize", resizeCanvases);
 
-    /* ---------- رسم بلورة ثلج سداسية جليدية للأداء السريع ---------- */
+    /* ---------- نظام بلورات الثلج السداسية حتى 1/2/2027 ---------- */
     function buildSnowflakeSprite() {
       const size = 64;
       const off = document.createElement("canvas");
@@ -2314,14 +2318,12 @@
         octx.save();
         octx.rotate((Math.PI / 3) * i);
 
-        // الذراع الأساسي للبلورة
         octx.lineWidth = 3.2;
         octx.beginPath();
         octx.moveTo(0, 0);
         octx.lineTo(0, -21);
         octx.stroke();
 
-        // التفرعات الجانبية
         octx.lineWidth = 2.4;
         octx.beginPath();
         octx.moveTo(0, -11);
@@ -2333,7 +2335,6 @@
         octx.restore();
       }
 
-      // مركز البلورة المضيء
       octx.beginPath();
       octx.arc(0, 0, 4.2, 0, Math.PI * 2);
       octx.fill();
@@ -2410,33 +2411,71 @@
       if (!snowAnimFrame) animateSnow();
     }
 
-    /* ---------- نظام المفرقعات الجوية (صامت) ---------- */
-    function spawnFirework(x, y) {
-      const colors = ["#38bdf8", "#3b82f6", "#10b981", "#fbbf24", "#fde68a", "#ffffff"];
-      const count = 48;
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
-        const speed = 2.2 + Math.random() * 5.2;
+    /* ---------- نظام المفرقعات الصامتة بجانب رسالة التهنئة ---------- */
+    function spawnFirework(x, y, count) {
+      const colors = ["#38bdf8", "#60a5fa", "#10b981", "#34d399", "#fbbf24", "#fde68a", "#ffffff"];
+      const total = count || 42;
+      for (let i = 0; i < total; i++) {
+        const angle = (Math.PI * 2 * i) / total + (Math.random() - 0.5) * 0.25;
+        const speed = 1.8 + Math.random() * 4.4;
         particles.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           alpha: 1,
-          decay: 0.012 + Math.random() * 0.014,
-          size: 2.2 + Math.random() * 2.6,
+          decay: 0.014 + Math.random() * 0.012,
+          size: 2.2 + Math.random() * 2.5,
           color: colors[Math.floor(Math.random() * colors.length)]
         });
       }
     }
 
+    function spawnSidePair() {
+      if (!modalOpen || document.hidden) return;
+      const w = fwCanvas.width;
+      const h = fwCanvas.height;
+      const rect = modalCard.getBoundingClientRect();
+
+      // شاشة عريضة (لابتوب / تابلت): إطلاق المفرقعات يسار ويمين البطاقة مباشرة
+      if (rect.left > 75 && w - rect.right > 75) {
+        const leftMin = Math.max(35, rect.left * 0.22);
+        const leftMax = Math.max(leftMin + 10, rect.left - 30);
+        const rightMin = Math.min(w - 45, rect.right + 30);
+        const rightMax = Math.max(rightMin + 10, rect.right + (w - rect.right) * 0.78);
+
+        const yMin = Math.max(60, rect.top - 10);
+        const yMax = Math.min(h - 70, rect.bottom - 10);
+
+        const lx = leftMin + Math.random() * (leftMax - leftMin);
+        const ly = yMin + Math.random() * Math.max(40, yMax - yMin);
+        const rx = rightMin + Math.random() * (rightMax - rightMin);
+        const ry = yMin + Math.random() * Math.max(40, yMax - yMin);
+
+        spawnFirework(lx, ly, 42);
+        spawnFirework(rx, ry, 42);
+      } else {
+        // شاشة موبايل ضيقة: إطلاق المفرقعات أعلى وأسفل البطاقة
+        const topY = Math.max(38, rect.top * 0.55);
+        const bottomY = Math.min(h - 38, rect.bottom + (h - rect.bottom) * 0.45);
+        spawnFirework(w * (0.15 + Math.random() * 0.7), topY, 34);
+        if (h - rect.bottom > 55) {
+          spawnFirework(w * (0.15 + Math.random() * 0.7), bottomY, 30);
+        }
+      }
+    }
+
     function animateFireworks() {
+      if (!modalOpen) return;
+
       fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+      const glow = window.innerWidth < 768 ? 4 : 8;
+
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.065;
+        p.vy += 0.055;
         p.vx *= 0.985;
         p.alpha -= p.decay;
 
@@ -2446,40 +2485,42 @@
         }
         fwCtx.globalAlpha = p.alpha;
         fwCtx.fillStyle = p.color;
+        fwCtx.shadowColor = p.color;
+        fwCtx.shadowBlur = glow;
         fwCtx.beginPath();
         fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         fwCtx.fill();
       }
       fwCtx.globalAlpha = 1;
+      fwCtx.shadowBlur = 0;
 
-      if (particles.length > 0 || burstTimer) {
-        fwAnimFrame = requestAnimationFrame(animateFireworks);
-      } else {
-        fwAnimFrame = null;
-        fwCanvas.style.display = "none";
-        startSnow();
-      }
+      fwAnimFrame = requestAnimationFrame(animateFireworks);
     }
 
-    function startFireworksShow(durationMs) {
+    function startFireworksShow() {
+      if (burstTimer) clearInterval(burstTimer);
+      if (fwAnimFrame) cancelAnimationFrame(fwAnimFrame);
+      particles = [];
       resizeCanvases();
       fwCanvas.style.display = "block";
-      spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.32);
-      spawnFirework(window.innerWidth * 0.25, window.innerHeight * 0.42);
-      spawnFirework(window.innerWidth * 0.75, window.innerHeight * 0.38);
 
-      burstTimer = setInterval(() => {
-        const rx = window.innerWidth * (0.15 + Math.random() * 0.7);
-        const ry = window.innerHeight * (0.15 + Math.random() * 0.45);
-        spawnFirework(rx, ry);
-      }, 650);
+      spawnSidePair();
+      burstTimer = setInterval(spawnSidePair, 780);
+      fwAnimFrame = requestAnimationFrame(animateFireworks);
+    }
 
-      if (!fwAnimFrame) animateFireworks();
-
-      showEndTimer = setTimeout(() => {
+    function stopFireworksImmediately() {
+      if (burstTimer) {
         clearInterval(burstTimer);
         burstTimer = null;
-      }, durationMs);
+      }
+      if (fwAnimFrame) {
+        cancelAnimationFrame(fwAnimFrame);
+        fwAnimFrame = null;
+      }
+      particles = [];
+      fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+      fwCanvas.style.display = "none";
     }
 
     function updateHeaderBadge() {
@@ -2507,23 +2548,22 @@
       const alreadyShown = sessionStorage.getItem("tp_ny2027_shown") === "1";
       if (IS_TEST_MODE || !alreadyShown) {
         if (!IS_TEST_MODE) sessionStorage.setItem("tp_ny2027_shown", "1");
+        modalOpen = true;
+        snowCanvas.style.display = "none";
         modal.classList.add("show");
-        startFireworksShow(10000);
+        requestAnimationFrame(() => {
+          startFireworksShow();
+        });
       } else {
         startSnow();
       }
     }
 
     window.closeNy2027Celebration = function () {
+      modalOpen = false;
+      stopFireworksImmediately();
       modal.classList.remove("show");
-      if (burstTimer) {
-        clearInterval(burstTimer);
-        burstTimer = null;
-      }
-      if (showEndTimer) {
-        clearTimeout(showEndTimer);
-        showEndTimer = null;
-      }
+      document.body.style.overflow = "";
       startSnow();
     };
 
