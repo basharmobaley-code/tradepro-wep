@@ -2105,7 +2105,7 @@
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
 <!-- ============================================================
-     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + ثلج خفيف حتى 1/2/2027)
+     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + ثلج واضح حتى 1/2/2027)
      ============================================================ -->
 <style>
   #ny2027SnowCanvas {
@@ -2114,7 +2114,7 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
-    z-index: 9990;
+    z-index: 99995;
     display: none;
   }
 
@@ -2257,11 +2257,13 @@
   (function () {
     const LOCK_UNTIL_NEW_YEAR = false;
 
-    // توقيت بدء الاحتفال، نهايته، وتوقيت انتهاء الثلج الدائم (1 شباط 2027)
     const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
     const END_CELEBRATION_TIME = new Date("2027-01-08T00:00:00").getTime();
     const END_SNOW_TIME = new Date("2027-02-01T00:00:00").getTime();
-    const IS_TEST_MODE = new URLSearchParams(window.location.search).get("test2027") === "1";
+
+    const params = new URLSearchParams(window.location.search);
+    const IS_TEST_MODE = params.get("test2027") === "1";
+    const IS_SNOW_TEST = params.get("snow") === "1";
 
     const fwCanvas = document.getElementById("ny2027Canvas");
     const fwCtx = fwCanvas.getContext("2d");
@@ -2273,39 +2275,39 @@
     let snowStarted = false;
     let lockScreenEl = null;
 
-    // متغيرات المفرقعات
     let particles = [];
     let fwAnimFrame = null;
     let burstTimer = null;
     let showEndTimer = null;
 
-    // متغيرات الثلج الخفيف الدائم
     let flakes = [];
     let snowAnimFrame = null;
 
     function resizeCanvases() {
-      fwCanvas.width = window.innerWidth;
-      fwCanvas.height = window.innerHeight;
-      snowCanvas.width = window.innerWidth;
-      snowCanvas.height = window.innerHeight;
+      const w = window.innerWidth || document.documentElement.clientWidth;
+      const h = window.innerHeight || document.documentElement.clientHeight;
+      fwCanvas.width = w;
+      fwCanvas.height = h;
+      snowCanvas.width = w;
+      snowCanvas.height = h;
     }
     window.addEventListener("resize", resizeCanvases);
 
-    /* ---------- نظام الثلج الخفيف الدائم حتى 1/2/2027 ---------- */
+    /* ---------- نظام الثلج الخفيف الواضح حتى 1/2/2027 ---------- */
     function createFlake(startAtTop = false) {
       return {
         x: Math.random() * snowCanvas.width,
         y: startAtTop ? -10 - Math.random() * 20 : Math.random() * snowCanvas.height,
-        r: 1.1 + Math.random() * 2.1,
-        speedY: 0.45 + Math.random() * 0.75,
+        r: 1.8 + Math.random() * 2.7,
+        speedY: 0.75 + Math.random() * 1.15,
         drift: Math.random() * Math.PI * 2,
-        driftSpeed: 0.008 + Math.random() * 0.012,
-        opacity: 0.22 + Math.random() * 0.42
+        driftSpeed: 0.01 + Math.random() * 0.015,
+        opacity: 0.55 + Math.random() * 0.4
       };
     }
 
     function animateSnow() {
-      if (!IS_TEST_MODE && Date.now() >= END_SNOW_TIME) {
+      if (!IS_TEST_MODE && !IS_SNOW_TEST && Date.now() >= END_SNOW_TIME) {
         snowCanvas.style.display = "none";
         snowAnimFrame = null;
         return;
@@ -2313,11 +2315,14 @@
 
       if (!document.hidden) {
         snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+        snowCtx.shadowColor = "rgba(186, 230, 253, 0.85)";
+        snowCtx.shadowBlur = 6;
+
         for (let i = 0; i < flakes.length; i++) {
           const f = flakes[i];
           f.y += f.speedY;
           f.drift += f.driftSpeed;
-          f.x += Math.sin(f.drift) * 0.45;
+          f.x += Math.sin(f.drift) * 0.55;
 
           if (f.y > snowCanvas.height + 10) {
             flakes[i] = createFlake(true);
@@ -2327,7 +2332,7 @@
           if (f.x < -10) f.x = snowCanvas.width + 10;
 
           snowCtx.beginPath();
-          snowCtx.fillStyle = `rgba(224, 242, 254, ${f.opacity})`;
+          snowCtx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
           snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
           snowCtx.fill();
         }
@@ -2338,14 +2343,13 @@
 
     function startSnow() {
       if (snowStarted) return;
-      if (!IS_TEST_MODE && Date.now() >= END_SNOW_TIME) return;
+      if (!IS_TEST_MODE && !IS_SNOW_TEST && Date.now() >= END_SNOW_TIME) return;
       snowStarted = true;
 
       resizeCanvases();
       snowCanvas.style.display = "block";
 
-      // عدد خفيف على الموبايل ومتوازن على الكمبيوتر للأداء السلس
-      const flakeCount = window.innerWidth < 768 ? 24 : 44;
+      const flakeCount = window.innerWidth < 768 ? 38 : 65;
       flakes = [];
       for (let i = 0; i < flakeCount; i++) {
         flakes.push(createFlake(false));
@@ -2401,7 +2405,6 @@
       } else {
         fwAnimFrame = null;
         fwCanvas.style.display = "none";
-        // بمجرد انتهاء المفرقعات يبدأ الثلج الخفيف الدائم
         startSnow();
       }
     }
@@ -2455,7 +2458,6 @@
         modal.classList.add("show");
         startFireworksShow(10000);
       } else {
-        // إذا كان الزائر قد شاهد الاحتفال مسبقاً، يشتغل الثلج الخفيف مباشرة
         startSnow();
       }
     }
@@ -2470,7 +2472,6 @@
         clearTimeout(showEndTimer);
         showEndTimer = null;
       }
-      // بدء الثلج الخفيف فوراً بعد إغلاق بطاقة الافتتاح
       startSnow();
     };
 
@@ -2494,12 +2495,16 @@
       const now = Date.now();
       const diff = TARGET_TIME - now;
 
+      if (IS_SNOW_TEST) {
+        startSnow();
+        return;
+      }
+
       if (IS_TEST_MODE || (diff <= 0 && now < END_CELEBRATION_TIME)) {
         launchCelebration();
         return;
       }
 
-      // بعد انتهاء أسبوع الاحتفال، يبقى الثلج الخفيف مستمراً حتى 1/2/2027
       if (now >= END_CELEBRATION_TIME && now < END_SNOW_TIME) {
         updateHeaderBadge();
         startSnow();
