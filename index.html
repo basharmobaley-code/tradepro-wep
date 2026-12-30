@@ -2105,7 +2105,7 @@
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
 <!-- ============================================================
-     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + ثلج واضح حتى 1/2/2027)
+     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + بلورات ثلج حتى 1/2/2027)
      ============================================================ -->
 <style>
   #ny2027SnowCanvas {
@@ -2282,6 +2282,7 @@
 
     let flakes = [];
     let snowAnimFrame = null;
+    let snowSprite = null;
 
     function resizeCanvases() {
       const w = window.innerWidth || document.documentElement.clientWidth;
@@ -2293,16 +2294,64 @@
     }
     window.addEventListener("resize", resizeCanvases);
 
-    /* ---------- نظام الثلج الخفيف الواضح حتى 1/2/2027 ---------- */
+    /* ---------- رسم بلورة ثلج سداسية جليدية للأداء السريع ---------- */
+    function buildSnowflakeSprite() {
+      const size = 64;
+      const off = document.createElement("canvas");
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext("2d");
+      const c = size / 2;
+
+      octx.translate(c, c);
+      octx.strokeStyle = "#bfdbfe";
+      octx.fillStyle = "#e0f2fe";
+      octx.lineCap = "round";
+      octx.shadowColor = "rgba(147, 197, 253, 0.9)";
+      octx.shadowBlur = 5;
+
+      for (let i = 0; i < 6; i++) {
+        octx.save();
+        octx.rotate((Math.PI / 3) * i);
+
+        // الذراع الأساسي للبلورة
+        octx.lineWidth = 3.2;
+        octx.beginPath();
+        octx.moveTo(0, 0);
+        octx.lineTo(0, -21);
+        octx.stroke();
+
+        // التفرعات الجانبية
+        octx.lineWidth = 2.4;
+        octx.beginPath();
+        octx.moveTo(0, -11);
+        octx.lineTo(-6, -16);
+        octx.moveTo(0, -11);
+        octx.lineTo(6, -16);
+        octx.stroke();
+
+        octx.restore();
+      }
+
+      // مركز البلورة المضيء
+      octx.beginPath();
+      octx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      octx.fill();
+
+      return off;
+    }
+
     function createFlake(startAtTop = false) {
       return {
         x: Math.random() * snowCanvas.width,
-        y: startAtTop ? -10 - Math.random() * 20 : Math.random() * snowCanvas.height,
-        r: 1.8 + Math.random() * 2.7,
-        speedY: 0.75 + Math.random() * 1.15,
+        y: startAtTop ? -26 - Math.random() * 20 : Math.random() * snowCanvas.height,
+        size: 12 + Math.random() * 14,
+        speedY: 0.65 + Math.random() * 0.95,
         drift: Math.random() * Math.PI * 2,
-        driftSpeed: 0.01 + Math.random() * 0.015,
-        opacity: 0.55 + Math.random() * 0.4
+        driftSpeed: 0.008 + Math.random() * 0.014,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.016,
+        opacity: 0.45 + Math.random() * 0.4
       };
     }
 
@@ -2315,27 +2364,29 @@
 
       if (!document.hidden) {
         snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
-        snowCtx.shadowColor = "rgba(186, 230, 253, 0.85)";
-        snowCtx.shadowBlur = 6;
 
         for (let i = 0; i < flakes.length; i++) {
           const f = flakes[i];
           f.y += f.speedY;
           f.drift += f.driftSpeed;
           f.x += Math.sin(f.drift) * 0.55;
+          f.angle += f.spin;
 
-          if (f.y > snowCanvas.height + 10) {
+          if (f.y > snowCanvas.height + f.size) {
             flakes[i] = createFlake(true);
             continue;
           }
-          if (f.x > snowCanvas.width + 10) f.x = -10;
-          if (f.x < -10) f.x = snowCanvas.width + 10;
+          if (f.x > snowCanvas.width + f.size) f.x = -f.size;
+          if (f.x < -f.size) f.x = snowCanvas.width + f.size;
 
-          snowCtx.beginPath();
-          snowCtx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
-          snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          snowCtx.fill();
+          snowCtx.save();
+          snowCtx.globalAlpha = f.opacity;
+          snowCtx.translate(f.x, f.y);
+          snowCtx.rotate(f.angle);
+          snowCtx.drawImage(snowSprite, -f.size / 2, -f.size / 2, f.size, f.size);
+          snowCtx.restore();
         }
+        snowCtx.globalAlpha = 1;
       }
 
       snowAnimFrame = requestAnimationFrame(animateSnow);
@@ -2347,9 +2398,10 @@
       snowStarted = true;
 
       resizeCanvases();
+      if (!snowSprite) snowSprite = buildSnowflakeSprite();
       snowCanvas.style.display = "block";
 
-      const flakeCount = window.innerWidth < 768 ? 38 : 65;
+      const flakeCount = window.innerWidth < 768 ? 26 : 45;
       flakes = [];
       for (let i = 0; i < flakeCount; i++) {
         flakes.push(createFlake(false));
