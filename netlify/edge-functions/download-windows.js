@@ -1,5 +1,5 @@
 export default async () => {
-  const githubUrl = "https://github.com/basharmobaley-code/tradepro-wep/releases/latest/download/TradePro-ERP-Setup-2027.exe";
+  const githubUrl = "https://github.com/basharmobaley-code/tradepro-wep/releases/download/V2/TradePro.ERP.Setup.2.0.1.exe";
   const upstream = await fetch(githubUrl, { redirect: "follow" });
 
   if (!upstream.ok) {
