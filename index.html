@@ -2105,9 +2105,19 @@
     document.querySelectorAll(".reveal").forEach(sec => observer.observe(sec));
   </script>
 <!-- ============================================================
-     مؤثرات افتتاح رأس السنة 2027 (ألعاب نارية + شاشة احتفالية)
+     مؤثرات افتتاح رأس السنة 2027 (مفرقعات صامتة + ثلج خفيف حتى 1/2/2027)
      ============================================================ -->
 <style>
+  #ny2027SnowCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9990;
+    display: none;
+  }
+
   #ny2027Canvas {
     position: fixed;
     inset: 0;
@@ -2118,7 +2128,6 @@
     display: none;
   }
 
-  /* شاشة الاحتفال التي تظهر لحظة دخول عام 2027 */
   .ny2027-modal {
     position: fixed;
     inset: 0;
@@ -2173,7 +2182,6 @@
     margin-bottom: 22px;
   }
 
-  /* شاشة الإقفال الاختيارية قبل رأس السنة */
   .ny2027-lock {
     position: fixed;
     inset: 0;
@@ -2230,6 +2238,7 @@
   @keyframes nyPop { from { opacity: 0; transform: scale(0.86) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 </style>
 
+<canvas id="ny2027SnowCanvas" aria-hidden="true"></canvas>
 <canvas id="ny2027Canvas" aria-hidden="true"></canvas>
 
 <div id="ny2027Modal" class="ny2027-modal" role="dialog" aria-modal="true">
@@ -2246,31 +2255,106 @@
 
 <script>
   (function () {
-    // غيّر القيمة تحت إلى true فقط إذا أردت قفل الموقع بالكامل حتى لحظة رأس السنة
-    // يُنصح بتركها false حتى تبقى أرشفة جوجل والتحميل شغّالين خلال هذين اليومين
     const LOCK_UNTIL_NEW_YEAR = false;
 
+    // توقيت بدء الاحتفال، نهايته، وتوقيت انتهاء الثلج الدائم (1 شباط 2027)
     const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
     const END_CELEBRATION_TIME = new Date("2027-01-08T00:00:00").getTime();
+    const END_SNOW_TIME = new Date("2027-02-01T00:00:00").getTime();
     const IS_TEST_MODE = new URLSearchParams(window.location.search).get("test2027") === "1";
 
-    const canvas = document.getElementById("ny2027Canvas");
-    const ctx = canvas.getContext("2d");
+    const fwCanvas = document.getElementById("ny2027Canvas");
+    const fwCtx = fwCanvas.getContext("2d");
+    const snowCanvas = document.getElementById("ny2027SnowCanvas");
+    const snowCtx = snowCanvas.getContext("2d");
     const modal = document.getElementById("ny2027Modal");
 
     let celebrationStarted = false;
+    let snowStarted = false;
     let lockScreenEl = null;
+
+    // متغيرات المفرقعات
     let particles = [];
-    let animFrame = null;
+    let fwAnimFrame = null;
     let burstTimer = null;
+    let showEndTimer = null;
 
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+    // متغيرات الثلج الخفيف الدائم
+    let flakes = [];
+    let snowAnimFrame = null;
+
+    function resizeCanvases() {
+      fwCanvas.width = window.innerWidth;
+      fwCanvas.height = window.innerHeight;
+      snowCanvas.width = window.innerWidth;
+      snowCanvas.height = window.innerHeight;
     }
-    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("resize", resizeCanvases);
 
-    // إطلاق انفجار ألعاب نارية بألوان الشعار والذهبي
+    /* ---------- نظام الثلج الخفيف الدائم حتى 1/2/2027 ---------- */
+    function createFlake(startAtTop = false) {
+      return {
+        x: Math.random() * snowCanvas.width,
+        y: startAtTop ? -10 - Math.random() * 20 : Math.random() * snowCanvas.height,
+        r: 1.1 + Math.random() * 2.1,
+        speedY: 0.45 + Math.random() * 0.75,
+        drift: Math.random() * Math.PI * 2,
+        driftSpeed: 0.008 + Math.random() * 0.012,
+        opacity: 0.22 + Math.random() * 0.42
+      };
+    }
+
+    function animateSnow() {
+      if (!IS_TEST_MODE && Date.now() >= END_SNOW_TIME) {
+        snowCanvas.style.display = "none";
+        snowAnimFrame = null;
+        return;
+      }
+
+      if (!document.hidden) {
+        snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          f.y += f.speedY;
+          f.drift += f.driftSpeed;
+          f.x += Math.sin(f.drift) * 0.45;
+
+          if (f.y > snowCanvas.height + 10) {
+            flakes[i] = createFlake(true);
+            continue;
+          }
+          if (f.x > snowCanvas.width + 10) f.x = -10;
+          if (f.x < -10) f.x = snowCanvas.width + 10;
+
+          snowCtx.beginPath();
+          snowCtx.fillStyle = `rgba(224, 242, 254, ${f.opacity})`;
+          snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          snowCtx.fill();
+        }
+      }
+
+      snowAnimFrame = requestAnimationFrame(animateSnow);
+    }
+
+    function startSnow() {
+      if (snowStarted) return;
+      if (!IS_TEST_MODE && Date.now() >= END_SNOW_TIME) return;
+      snowStarted = true;
+
+      resizeCanvases();
+      snowCanvas.style.display = "block";
+
+      // عدد خفيف على الموبايل ومتوازن على الكمبيوتر للأداء السلس
+      const flakeCount = window.innerWidth < 768 ? 24 : 44;
+      flakes = [];
+      for (let i = 0; i < flakeCount; i++) {
+        flakes.push(createFlake(false));
+      }
+
+      if (!snowAnimFrame) animateSnow();
+    }
+
+    /* ---------- نظام المفرقعات الجوية (صامت) ---------- */
     function spawnFirework(x, y) {
       const colors = ["#38bdf8", "#3b82f6", "#10b981", "#fbbf24", "#fde68a", "#ffffff"];
       const count = 48;
@@ -2291,12 +2375,12 @@
     }
 
     function animateFireworks() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.065; // جاذبية ناعمة
+        p.vy += 0.065;
         p.vx *= 0.985;
         p.alpha -= p.decay;
 
@@ -2304,24 +2388,27 @@
           particles.splice(i, 1);
           continue;
         }
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
+        fwCtx.globalAlpha = p.alpha;
+        fwCtx.fillStyle = p.color;
+        fwCtx.beginPath();
+        fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fwCtx.fill();
       }
-      ctx.globalAlpha = 1;
+      fwCtx.globalAlpha = 1;
 
       if (particles.length > 0 || burstTimer) {
-        animFrame = requestAnimationFrame(animateFireworks);
+        fwAnimFrame = requestAnimationFrame(animateFireworks);
       } else {
-        canvas.style.display = "none";
+        fwAnimFrame = null;
+        fwCanvas.style.display = "none";
+        // بمجرد انتهاء المفرقعات يبدأ الثلج الخفيف الدائم
+        startSnow();
       }
     }
 
     function startFireworksShow(durationMs) {
-      resizeCanvas();
-      canvas.style.display = "block";
+      resizeCanvases();
+      fwCanvas.style.display = "block";
       spawnFirework(window.innerWidth * 0.5, window.innerHeight * 0.32);
       spawnFirework(window.innerWidth * 0.25, window.innerHeight * 0.42);
       spawnFirework(window.innerWidth * 0.75, window.innerHeight * 0.38);
@@ -2332,25 +2419,27 @@
         spawnFirework(rx, ry);
       }, 650);
 
-      if (!animFrame) animateFireworks();
+      if (!fwAnimFrame) animateFireworks();
 
-      setTimeout(() => {
+      showEndTimer = setTimeout(() => {
         clearInterval(burstTimer);
         burstTimer = null;
       }, durationMs);
+    }
+
+    function updateHeaderBadge() {
+      const box = document.getElementById("countdownBox");
+      if (box) {
+        box.innerHTML = `<span class="cd-unit" style="direction:rtl; padding:3px 14px; border-color:#10b981; color:#6ee7b7;">انطلق عام 2027 رسمياً!</span>`;
+      }
     }
 
     function launchCelebration() {
       if (celebrationStarted) return;
       celebrationStarted = true;
 
-      // تحديث الشريط العلوي بعبارة احتفالية
-      const box = document.getElementById("countdownBox");
-      if (box) {
-        box.innerHTML = `<span class="cd-unit" style="direction:rtl; padding:3px 14px; border-color:#10b981; color:#6ee7b7;">انطلق عام 2027 رسمياً!</span>`;
-      }
+      updateHeaderBadge();
 
-      // فتح الستارة إذا كان الموقع مقفولاً
       if (lockScreenEl) {
         lockScreenEl.classList.add("unlocking");
         document.body.style.overflow = "";
@@ -2360,20 +2449,31 @@
         }, 850);
       }
 
-      // عرض الألعاب النارية وبطاقة التهنئة (مرة واحدة بالجلسة إلا بوضع التجربة)
       const alreadyShown = sessionStorage.getItem("tp_ny2027_shown") === "1";
       if (IS_TEST_MODE || !alreadyShown) {
         if (!IS_TEST_MODE) sessionStorage.setItem("tp_ny2027_shown", "1");
         modal.classList.add("show");
         startFireworksShow(10000);
+      } else {
+        // إذا كان الزائر قد شاهد الاحتفال مسبقاً، يشتغل الثلج الخفيف مباشرة
+        startSnow();
       }
     }
 
     window.closeNy2027Celebration = function () {
       modal.classList.remove("show");
+      if (burstTimer) {
+        clearInterval(burstTimer);
+        burstTimer = null;
+      }
+      if (showEndTimer) {
+        clearTimeout(showEndTimer);
+        showEndTimer = null;
+      }
+      // بدء الثلج الخفيف فوراً بعد إغلاق بطاقة الافتتاح
+      startSnow();
     };
 
-    // بناء شاشة الإقفال الاختيارية قبل رأس السنة
     function mountLockScreen() {
       document.body.style.overflow = "hidden";
       lockScreenEl = document.createElement("div");
@@ -2396,6 +2496,13 @@
 
       if (IS_TEST_MODE || (diff <= 0 && now < END_CELEBRATION_TIME)) {
         launchCelebration();
+        return;
+      }
+
+      // بعد انتهاء أسبوع الاحتفال، يبقى الثلج الخفيف مستمراً حتى 1/2/2027
+      if (now >= END_CELEBRATION_TIME && now < END_SNOW_TIME) {
+        updateHeaderBadge();
+        startSnow();
         return;
       }
 
