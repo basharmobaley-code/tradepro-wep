@@ -2258,15 +2258,18 @@
 
 <script>
   (function () {
-    const LOCK_UNTIL_NEW_YEAR = true;
+    const LOCK_UNTIL_NEW_YEAR = false;
 
-    const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
+    const REAL_TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
     const END_CELEBRATION_TIME = new Date("2027-01-08T00:00:00").getTime();
     const END_SNOW_TIME = new Date("2027-02-01T00:00:00").getTime();
 
     const params = new URLSearchParams(window.location.search);
     const IS_TEST_MODE = params.get("test2027") === "1";
     const IS_SNOW_TEST = params.get("snow") === "1";
+    const IS_LOCK_TEST = params.get("lock") === "1";
+
+    const TARGET_TIME = IS_LOCK_TEST ? (Date.now() + 5500) : REAL_TARGET_TIME;
 
     const fwCanvas = document.getElementById("ny2027Canvas");
     const fwCtx = fwCanvas.getContext("2d");
@@ -2357,7 +2360,7 @@
     }
 
     function animateSnow() {
-      if (!IS_TEST_MODE && !IS_SNOW_TEST && Date.now() >= END_SNOW_TIME) {
+      if (!IS_TEST_MODE && !IS_SNOW_TEST && !IS_LOCK_TEST && Date.now() >= END_SNOW_TIME) {
         snowCanvas.style.display = "none";
         snowAnimFrame = null;
         return;
@@ -2395,7 +2398,7 @@
 
     function startSnow() {
       if (snowStarted) return;
-      if (!IS_TEST_MODE && !IS_SNOW_TEST && Date.now() >= END_SNOW_TIME) return;
+      if (!IS_TEST_MODE && !IS_SNOW_TEST && !IS_LOCK_TEST && Date.now() >= END_SNOW_TIME) return;
       snowStarted = true;
 
       resizeCanvases();
@@ -2437,7 +2440,6 @@
       const h = fwCanvas.height;
       const rect = modalCard.getBoundingClientRect();
 
-      // شاشة عريضة (لابتوب / تابلت): إطلاق المفرقعات يسار ويمين البطاقة مباشرة
       if (rect.left > 75 && w - rect.right > 75) {
         const leftMin = Math.max(35, rect.left * 0.22);
         const leftMax = Math.max(leftMin + 10, rect.left - 30);
@@ -2455,7 +2457,6 @@
         spawnFirework(lx, ly, 42);
         spawnFirework(rx, ry, 42);
       } else {
-        // شاشة موبايل ضيقة: إطلاق المفرقعات أعلى وأسفل البطاقة
         const topY = Math.max(38, rect.top * 0.55);
         const bottomY = Math.min(h - 38, rect.bottom + (h - rect.bottom) * 0.45);
         spawnFirework(w * (0.15 + Math.random() * 0.7), topY, 34);
@@ -2545,9 +2546,10 @@
         }, 850);
       }
 
+      const isAnyTest = IS_TEST_MODE || IS_LOCK_TEST;
       const alreadyShown = sessionStorage.getItem("tp_ny2027_shown") === "1";
-      if (IS_TEST_MODE || !alreadyShown) {
-        if (!IS_TEST_MODE) sessionStorage.setItem("tp_ny2027_shown", "1");
+      if (isAnyTest || !alreadyShown) {
+        if (!isAnyTest) sessionStorage.setItem("tp_ny2027_shown", "1");
         modalOpen = true;
         snowCanvas.style.display = "none";
         modal.classList.add("show");
@@ -2583,6 +2585,24 @@
       document.body.appendChild(lockScreenEl);
     }
 
+    function renderLockTimer(diff) {
+      if (!lockScreenEl) mountLockScreen();
+      const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const m = Math.floor((diff / (1000 * 60)) % 60);
+      const s = Math.floor((diff / 1000) % 60);
+      const pad = n => String(n).padStart(2, "0");
+      const timerBox = document.getElementById("nyLockTimer");
+      if (timerBox) {
+        timerBox.innerHTML = `
+          <div class="ny-lock-box"><strong>${pad(d)}</strong><span>يوم</span></div>
+          <div class="ny-lock-box"><strong>${pad(h)}</strong><span>ساعة</span></div>
+          <div class="ny-lock-box"><strong>${pad(m)}</strong><span>دقيقة</span></div>
+          <div class="ny-lock-box"><strong>${pad(s)}</strong><span>ثانية</span></div>
+        `;
+      }
+    }
+
     function tick() {
       const now = Date.now();
       const diff = TARGET_TIME - now;
@@ -2592,7 +2612,21 @@
         return;
       }
 
-      if (IS_TEST_MODE || (diff <= 0 && now < END_CELEBRATION_TIME)) {
+      if (IS_TEST_MODE) {
+        launchCelebration();
+        return;
+      }
+
+      if (IS_LOCK_TEST) {
+        if (diff <= 0) {
+          launchCelebration();
+        } else {
+          renderLockTimer(diff);
+        }
+        return;
+      }
+
+      if (diff <= 0 && now < END_CELEBRATION_TIME) {
         launchCelebration();
         return;
       }
@@ -2604,21 +2638,7 @@
       }
 
       if (LOCK_UNTIL_NEW_YEAR && diff > 0) {
-        if (!lockScreenEl) mountLockScreen();
-        const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-        const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-        const m = Math.floor((diff / (1000 * 60)) % 60);
-        const s = Math.floor((diff / 1000) % 60);
-        const pad = n => String(n).padStart(2, "0");
-        const timerBox = document.getElementById("nyLockTimer");
-        if (timerBox) {
-          timerBox.innerHTML = `
-            <div class="ny-lock-box"><strong>${pad(d)}</strong><span>يوم</span></div>
-            <div class="ny-lock-box"><strong>${pad(h)}</strong><span>ساعة</span></div>
-            <div class="ny-lock-box"><strong>${pad(m)}</strong><span>دقيقة</span></div>
-            <div class="ny-lock-box"><strong>${pad(s)}</strong><span>ثانية</span></div>
-          `;
-        }
+        renderLockTimer(diff);
       }
     }
 
